@@ -60,7 +60,7 @@ export class PassionGuardService {
     // 5. If score is borderline (30-45) and local LLM is available, consult Ollama
     if (score >= 25 && score <= 48) {
       try {
-        const isAIAvailable = await AIService.isLocalAIAvailable();
+        const isAIAvailable = await AIService.isAIAvailable();
         if (isAIAvailable) {
           const prompt = `Evaluate if this social post relates to any hobby, skill, creative activity, technology, project, sports, or learning:\n\n"${combinedText}"\n\nReply with a single JSON object in format: {"isPassion": boolean, "score": number, "topics": string[]}`;
           const aiCheck = await AIService.generateJSON<{ isPassion: boolean; score: number; topics: string[] }>(prompt);

@@ -101,3 +101,20 @@ To apply the database tables and pgvector indexes in your Supabase project:
 2. Go to **SQL Editor**.
 3. Copy and run the contents of [`src/database/ai_schema.sql`](./src/database/ai_schema.sql).
 4. All tables include Row Level Security (RLS) policies allowing public read and owner-only update/delete operations.
+
+---
+
+## ✨ Gemini (Production LLM)
+
+In production the LLM features (caption polish, quick replies, project generator, roadmaps, borderline PassionGuard checks) run on **Google Gemini** through a Vercel Function at [`api/ai.ts`](./api/ai.ts). The key stays server-side and is never bundled into the browser.
+
+Set these in **Vercel → Project → Settings → Environment Variables**, then redeploy:
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | yes | From [Google AI Studio](https://aistudio.google.com/apikey). Do **not** prefix with `VITE_`. |
+| `GEMINI_MODEL` | no | Defaults to `gemini-flash-latest`. |
+
+The function only answers signed-in users (it verifies the Supabase session using the existing `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` variables). Order of providers: Gemini → local Ollama → built-in heuristics, so the app keeps working if the key is missing or the quota runs out.
+
+Local testing: `npm run dev` does not serve `/api`, so use `vercel dev` with `GEMINI_API_KEY` in `.env.local`.

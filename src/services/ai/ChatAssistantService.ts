@@ -11,7 +11,7 @@ export class ChatAssistantService {
 
     // Optional LLM quick generation
     try {
-      const isAIAvailable = await AIService.isLocalAIAvailable();
+      const isAIAvailable = await AIService.isAIAvailable();
       if (isAIAvailable) {
         const prompt = `Given this incoming message on a passion & project collaboration social platform:
 "${lastMsg}"

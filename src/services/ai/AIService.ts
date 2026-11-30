@@ -1,4 +1,8 @@
 import type { AIProviderConfig } from "./types";
+import { supabase } from "@/lib/supabase";
+
+/** Server-side Gemini proxy (Vercel Function in /api/ai.ts). The key never reaches the browser. */
+const GEMINI_PROXY_URL = "/api/ai";
 
 export class AIService {
   private static config: AIProviderConfig = {
@@ -39,10 +43,72 @@ export class AIService {
     return this.isOllamaHealthy;
   }
 
+  private static isGeminiConfigured: boolean | null = null;
+  private static lastGeminiCheck = 0;
+
   /**
-   * Runs prompt against local Ollama if available; falls back to internal logic otherwise
+   * Checks whether the Gemini proxy is deployed and has GEMINI_API_KEY set
    */
-  public static async generateText(prompt: string, systemPrompt?: string): Promise<string | null> {
+  public static async isGeminiAvailable(): Promise<boolean> {
+    const now = Date.now();
+    // Cache for 5 minutes
+    if (this.isGeminiConfigured !== null && now - this.lastGeminiCheck < 300000) {
+      return this.isGeminiConfigured;
+    }
+
+    try {
+      const res = await fetch(GEMINI_PROXY_URL, { signal: AbortSignal.timeout(4000) });
+      const data = res.ok ? await res.json() : null;
+      this.isGeminiConfigured = data?.configured === true;
+    } catch {
+      // Plain `vite dev` has no /api routes — treated as not configured
+      this.isGeminiConfigured = false;
+    }
+    this.lastGeminiCheck = now;
+    return this.isGeminiConfigured;
+  }
+
+  /**
+   * True when any LLM backend (Gemini or local Ollama) can answer prompts
+   */
+  public static async isAIAvailable(): Promise<boolean> {
+    if (await this.isGeminiAvailable()) return true;
+    return this.isLocalAIAvailable();
+  }
+
+  /**
+   * Runs prompt against Gemini through the server proxy
+   */
+  private static async generateWithGemini(prompt: string, systemPrompt?: string, json = false): Promise<string | null> {
+    if (!(await this.isGeminiAvailable())) return null;
+
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return null;
+
+      const res = await fetch(GEMINI_PROXY_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ prompt, system: systemPrompt, json }),
+        signal: AbortSignal.timeout(30000),
+      });
+
+      if (!res.ok) return null;
+      const body = await res.json();
+      return typeof body.text === "string" && body.text.trim() ? body.text.trim() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Runs prompt against Gemini, then local Ollama; returns null so callers use internal logic otherwise
+   */
+  public static async generateText(prompt: string, systemPrompt?: string, json = false): Promise<string | null> {
+    const fromGemini = await this.generateWithGemini(prompt, systemPrompt, json);
+    if (fromGemini) return fromGemini;
+
     const available = await this.isLocalAIAvailable();
     if (!available) return null;
 
@@ -80,7 +146,7 @@ export class AIService {
    * Generates structured JSON from LLM or returns null on failure
    */
   public static async generateJSON<T>(prompt: string, systemPrompt?: string): Promise<T | null> {
-    const response = await this.generateText(prompt, systemPrompt);
+    const response = await this.generateText(prompt, systemPrompt, true);
     if (!response) return null;
 
     try {
