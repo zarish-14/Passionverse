@@ -1,4 +1,4 @@
-<div align="center">
+/<div align="center">
   <img src="assets/passionverse-banner.svg" alt="PassionVerse — Connect Through Passion" width="100%" />
   <h1>PassionVerse</h1>
   <p><strong>Connect through passion.</strong> Share what you make. Find your people.</p>
